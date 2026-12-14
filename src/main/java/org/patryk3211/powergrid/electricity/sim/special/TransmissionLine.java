@@ -50,6 +50,7 @@ public class TransmissionLine extends ElectricWire {
     private TransmissionLinePort port2;
 
     private boolean splitting = false;
+    private boolean warnedMissingNode = false;
 
     public TransmissionLine(double resistance, IWireEndpoint endpoint1, IWireEndpoint endpoint2, WorldNetworks global) {
         super(resistance, endpoint1.getNode(global.world), endpoint2.getNode(global.world));
@@ -262,6 +263,13 @@ public class TransmissionLine extends ElectricWire {
             return null;
         if(splitting) {
             PowerGrid.LOGGER.warn("Prevented a double split call", new Throwable());
+            return null;
+        }
+        // The line that gets created always terminates at endpoint2. If that endpoint does not
+        // resolve into a node, the new line would be left with a null node and would never join
+        // a network, so refuse the split instead of creating a half resolved line.
+        if(endpoint2.getNode(global.world) == null) {
+            PowerGrid.LOGGER.warn("Cannot split {} at {}: endpoint {} does not resolve into a node", this, atNode, endpoint2);
             return null;
         }
         splitting = true;
@@ -506,6 +514,8 @@ public class TransmissionLine extends ElectricWire {
     }
 
     public void makePortPair() {
+        if(node1 == null || node2 == null)
+            return;
         if(node1.getNetwork() == node2.getNetwork() || network != null)
             return;
         if(port1 != null) {
@@ -535,15 +545,23 @@ public class TransmissionLine extends ElectricWire {
     public double voltageFor(OwnedFloatingNode node) {
         if(node == node1 || node == node2)
             return node.getVoltage();
+        // An endpoint may fail to resolve into a node. AbstractElectricWire treats a missing node
+        // as a 0 V reference (see potentialDifference), so do the same when interpolating.
+        if((node1 == null || node2 == null) && !warnedMissingNode) {
+            warnedMissingNode = true;
+            PowerGrid.LOGGER.warn("Transmission line {} has an unresolved endpoint while interpolating voltage", this);
+        }
+        var voltage1 = node1 == null ? 0 : node1.getVoltage();
+        var voltage2 = node2 == null ? 0 : node2.getVoltage();
         double R = 0;
         for(var segment : segments) {
             R += segment.getResistance();
             if(segment.getNode2() == node) {
                 var a = R / getResistance();
-                return node1.getVoltage() * (1 - a) + node2.getVoltage() * a;
+                return voltage1 * (1 - a) + voltage2 * a;
             }
         }
-        return node2.getVoltage();
+        return voltage2;
     }
 
     public void tick() {
