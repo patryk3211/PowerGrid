@@ -244,6 +244,9 @@ subprojects {
 		def commonSources = rootProject.sourcesJar
 		dependsOn commonSources
 		from commonSources.archiveFile.map { zipTree(it) }
+		// Resources that are generated into the loader subproject also exist in the common
+		// resources, so the merged sources jar contains the same entry twice.
+		duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 	}
 
 	var isFabric = project.name == 'fabric';
