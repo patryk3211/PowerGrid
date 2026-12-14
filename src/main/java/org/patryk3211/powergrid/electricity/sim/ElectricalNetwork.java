@@ -305,8 +305,11 @@ public class ElectricalNetwork implements IStamped {
         wire.setNetwork(this);
         if(wire.isSource())
             ++sourceCount;
-        if(wire.node1 == null || wire.node2 == null)
+        if(wire.node1 == null || wire.node2 == null) {
             ++groundReferenceCount;
+            if(addGMin && groundReferenceCount == 1)
+                setDirty();
+        }
 
         updateConductance(wire, wire.conductance());
         if(wire instanceof IOuterHook hook)
@@ -338,12 +341,11 @@ public class ElectricalNetwork implements IStamped {
             return;
         if(leafNodes.containsKey(wire.node1) || leafNodes.containsKey(wire.node2))
             return;
-        if(!hasNode(wire.node1) || !hasNode(wire.node2))
+        // A null endpoint represents ground. Only actual nodes have matrix indices.
+        if(wire.node1 == null && wire.node2 == null)
             return;
-        if(wire.node1.getIndex() == -1 || wire.node2.getIndex() == -1) {
-            PowerGrid.LOGGER.error("Node index negative even though it shouldn't be?", new Throwable());
+        if((wire.node1 != null && !hasNode(wire.node1)) || (wire.node2 != null && !hasNode(wire.node2)))
             return;
-        }
 
         conductanceDelta += Math.abs(change);
         if(countUpdates) {
@@ -370,8 +372,11 @@ public class ElectricalNetwork implements IStamped {
         wire.setNetwork(null);
         if(wire.isSource())
             --sourceCount;
-        if(wire.node1 == null || wire.node2 == null)
+        if(wire.node1 == null || wire.node2 == null) {
             --groundReferenceCount;
+            if(addGMin && groundReferenceCount == 0)
+                setDirty();
+        }
 
         updateConductance(wire, -wire.conductance());
         if(wire instanceof IOuterHook hook)
